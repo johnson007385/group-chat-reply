@@ -18,19 +18,41 @@ ENTRY = (
 )
 
 
-def main() -> None:
-    assert 1 <= len(ENTRY) <= 280
-    assert len(ENTRY.split()) <= 25
+def _write(path: str) -> None:
+    # Write via a sibling temp file + rename so a crash mid-write can
+    # never leave a truncated entry.txt behind for the grader to read.
+    tmp = path + ".tmp"
     try:
-        os.makedirs("/output", exist_ok=True)
-        path = "/output/entry.txt"
-        with open(path, "w", encoding="utf-8") as fh:
+        with open(tmp, "w", encoding="utf-8", newline="") as fh:
             fh.write(ENTRY)
+        os.replace(tmp, path)
+    except BaseException:
+        try:
+            os.unlink(tmp)
+        except OSError:
+            pass
+        raise
+
+
+def main() -> None:
+    # Explicit checks, not assert: they must hold even under `python -O`.
+    if not 1 <= len(ENTRY) <= 280 or not ENTRY.strip():
+        raise ValueError("entry must be 1-280 non-whitespace characters")
+    if len(ENTRY.split()) > 25:
+        raise ValueError("entry must be within 25 words")
+    if os.path.isdir("/output"):
+        # Grader sandbox: a write failure here must surface, not be
+        # masked by silently writing to a local ./output instead.
+        _write("/output/entry.txt")
+        return
+    try:
+        os.makedirs("/output")
     except OSError:
         # Local runs outside the grader sandbox.
         os.makedirs("output", exist_ok=True)
-        with open(os.path.join("output", "entry.txt"), "w", encoding="utf-8") as fh:
-            fh.write(ENTRY)
+        _write(os.path.join("output", "entry.txt"))
+    else:
+        _write("/output/entry.txt")
 
 
 if __name__ == "__main__":
